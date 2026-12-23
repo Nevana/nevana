@@ -1,330 +1,139 @@
 #!/usr/bin/env python3
-"""Draws the pictures of the profile README as SVG. Standard library only.
+"""Draws the picture of the profile README as SVG. Standard library only.
 
 Text is drawn as outlines from fonts/glyphs.json, because GitHub shows the
-pictures as <img>, where web fonts do not load.
+picture as <img>, where web fonts do not load. The logos in icons.json come
+from Simple Icons (CC0).
 """
 import json
-import math
-import re
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 GLYPHS = json.loads((ROOT / "scripts/fonts/glyphs.json").read_text("utf-8"))
+ICONS = json.loads((ROOT / "scripts/icons.json").read_text("utf-8"))
 
+W, H = 1000, 560
+CLOUDS = [("googlecloud", "Google Cloud", 250, 92), ("microsoftazure", "Azure", 520, 64),
+          ("cloudflare", "Cloudflare", 772, 104)]
+# Bottom row first.
+CARGO = [
+    [("kubernetes", "Kubernetes", "blue"), ("docker", "Docker", "cream"),
+     ("terraform", "Terraform", "red"), ("helm", "Helm", "yellow")],
+    [("opentofu", "OpenTofu", "yellow"), ("ansible", "Ansible", "red"),
+     ("githubactions", "Actions", "blue"), ("postgresql", "PostgreSQL", "cream")],
+    [("go", "Go", "cream"), ("python", "Python", "blue"), ("gnubash", "Bash", "yellow")],
+]
+PAINT = {"blue": ("#2f6fb0", "#ffffff"), "cream": ("#f3e7cf", "#1d2540"),
+         "red": ("#d1452f", "#ffffff"), "yellow": ("#f2b134", "#1d2540")}
 THEMES = {
-    "dark": dict(
-        text="#f5f2eb", muted="#a39b8d", card="#1c1a17", line="#3a352d",
-        plate=("#3a352d", "#544d41", "#2a2621"), on_side="#f5f2eb",
-        slot="#26231f", dash="#6b6355",
-        deep=("#2d6a4f", "#23533e", "#1a3d2e"), mid=("#40916c", "#327254", "#24533d"),
-        name=("#b7f0d0", "#52b788", "#1f4a38"),
-        new=("#a5ecc4", "#80b898", "#608972"), rim="#74c69d",
-        code="#26231f", key="#74c69d", string="#e9c46a"),
-    "light": dict(
-        text="#18181b", muted="#6a6459", card="#faf9f6", line="#ddd6c9",
-        plate=("#f2efe9", "#ddd6c9", "#c4bbab"), on_side="#18181b",
-        slot="#e4ded3", dash="#aaa08e",
-        deep=("#2d6a4f", "#23533e", "#1a3d2e"), mid=("#40916c", "#327254", "#24533d"),
-        name=("#74c69d", "#2d6a4f", "#163528"),
-        new=("#8fdcb1", "#6fb28e", "#528a6c"), rim="#8fdcb1",
-        code="#efebe3", key="#1b6b48", string="#8a5a00"),
+    "dark": dict(sky="#17203d", disc="#f6e7b8", disc_y=64, cloud="#33406b", on_cloud="#e8ecf8",
+                 hull="#0c1226", edge="#4a5784", back="#24406f", mid="#1b3259", front="#132545",
+                 house="#dfe3ee", glass="#f9d976", stars=True),
+    "light": dict(sky="#cfe5f3", disc="#f8c14a", disc_y=64, cloud="#ffffff", on_cloud="#1d2540",
+                  hull="#1d2540", edge="#1d2540", back="#6fa8cf", mid="#4a88b8", front="#2f6d9f",
+                  house="#ffffff", glass="#7fb2d6", stars=False),
 }
 
 
-def n(v):
-    return f"{v:.2f}".rstrip("0").rstrip(".")
-
-
-# --- text ---------------------------------------------------------------
-
-def width(s, size, font="sans"):
+def width(s, size, font="narrow"):
     return sum(GLYPHS[font][c][0] for c in s) * size / 1000
 
 
-def text(s, x, y, size, fill, font="sans", anchor="start", matrix=None):
-    """One line of text with its baseline at x, y. matrix lays it on a face."""
-    x -= {"start": 0, "middle": .5, "end": 1}[anchor] * width(s, size, font)
+def text(s, x, y, size, fill, font="narrow", gap=0):
     k, pen, out = size / 1000, 0, []
     for c in s:
         adv, d = GLYPHS[font][c]
         if d:
             out.append(f'<path transform="translate({pen})" d="{d}"/>')
-        pen += adv
-    pre = f"matrix({' '.join(n(v) for v in matrix)}) " if matrix else ""
-    return (f'<g fill="{fill}" transform="{pre}translate({n(x)} {n(y)}) '
-            f'scale({k:.4f})">{"".join(out)}</g>')
+        pen += adv + gap / k
+    return f'<g fill="{fill}" transform="translate({x:.1f} {y}) scale({k:.4f})">{"".join(out)}</g>'
 
 
-# --- isometric drawing --------------------------------------------------
-
-class Iso:
-    """x runs down-right, y runs down-left, z up. u is the size of one cell."""
-
-    def __init__(self, u, ox, oy):
-        self.u, self.ox, self.oy = u, ox, oy
-        self.c, self.s = u * math.sqrt(3) / 2, u / 2
-
-    def p(self, x, y, z=0):
-        return self.ox + (x - y) * self.c, self.oy + (x + y) * self.s - z * self.u
-
-    def poly(self, pts, fill, extra=""):
-        d = " ".join(f"{n(a)},{n(b)}" for a, b in (self.p(*q) for q in pts))
-        return f'<polygon points="{d}" fill="{fill}" {extra}/>'
-
-    def box(self, x, y, w, d, h, colors, z=0, rim=None):
-        top, left, right = colors
-        x2, y2, t = x + w, y + d, z + h
-
-        def seam(c):  # closes the hairline gaps between neighbouring faces
-            return f'stroke="{c}" stroke-width=".6" stroke-linejoin="round"'
-        out = [
-            self.poly([(x, y2, t), (x2, y2, t), (x2, y2, z), (x, y2, z)], left, seam(left)),
-            self.poly([(x2, y, t), (x2, y2, t), (x2, y2, z), (x2, y, z)], right, seam(right)),
-            self.poly([(x, y, t), (x2, y, t), (x2, y2, t), (x, y2, t)], top, seam(top)),
-        ]
-        if rim:
-            i = .09
-            out.append(self.poly(
-                [(x + i, y + i, t), (x2 - i, y + i, t), (x2 - i, y2 - i, t), (x + i, y2 - i, t)],
-                "none", f'stroke="{rim}" stroke-opacity=".55" stroke-width="1"'))
-        return "".join(out)
-
-    def slot(self, x, y, w, d, t, i=.12):
-        return self.poly(
-            [(x + i, y + i), (x + w - i, y + i), (x + w - i, y + d - i), (x + i, y + d - i)],
-            t["slot"], f'stroke="{t["dash"]}" stroke-width="1.2" stroke-dasharray="5 4"')
-
-    def on_top(self, x, y, z=0):
-        a, b = self.p(x, y, z)
-        r = math.sqrt(3) / 2
-        return r, .5, -r, .5, a, b
-
-    def on_left(self, x, y, z=0):
-        a, b = self.p(x, y, z)
-        return math.sqrt(3) / 2, .5, 0, 1, a, b
-
-    def on_right(self, x, y, z=0):
-        a, b = self.p(x, y, z)
-        return math.sqrt(3) / 2, -.5, 0, 1, a, b
+def icon(name, x, y, size, fill):
+    return f'<path fill="{fill}" transform="translate({x:.1f} {y:.1f}) scale({size / 24:.3f})" d="{ICONS[name]}"/>'
 
 
-def svg(w, h, title, css, body):
-    # Without motion every picture shows its finished state.
-    return (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {n(w)} {n(h)}" role="img" '
-            f'aria-label="{title}"><title>{title}</title><style>{css}'
-            f'@media(prefers-reduced-motion:reduce){{*{{animation:none!important}}}}'
-            f'</style>{body}</svg>\n')
+def label(name, word, cx, cy, size, fill):
+    """Logo and name, centred on cx, cy."""
+    logo = size * 1.4
+    x = cx - (logo + 9 + width(word, size)) / 2
+    return icon(name, x, cy - logo / 2, logo, fill) + text(word, x + logo + 9, cy + size * .35, size, fill)
 
 
-DROP = ("@keyframes drop{0%{transform:translateY(-90px);opacity:0}55%{opacity:1}"
-        "80%{transform:translateY(3px)}100%{transform:none}}"
-        ".d{animation:drop .6s cubic-bezier(.3,.7,.4,1) backwards}")
+def cloud(i, name, word, cx, cy, t):
+    w = width(word, 23) + 100
+    x = cx - w / 2
+    return (f'<g class="cloud" style="animation-delay:-{i * 4}s"><g fill="{t["cloud"]}">'
+            f'<rect x="{x:.1f}" y="{cy - 26}" width="{w:.1f}" height="54" rx="27"/>'
+            f'<circle cx="{x + w * .36:.1f}" cy="{cy - 22}" r="28"/>'
+            f'<circle cx="{x + w * .62:.1f}" cy="{cy - 18}" r="20"/></g>'
+            + label(name, word, cx, cy + 1, 23, t["on_cloud"]) + "</g>")
 
 
-# --- hero ---------------------------------------------------------------
-
-FONT5 = {
-    "N": "#...# ##..# #.#.# #..## #...#", "E": "##### #.... ####. #.... #####",
-    "V": "#...# #...# #...# .#.#. ..#..", "A": ".###. #...# ##### #...# #...#",
-}
-
-
-def hero(t):
-    w, d, thick = 39, 4.6, 1
-    iso = Iso(24, 0, 0)
-    iso.ox, iso.oy = d * iso.c + 8, 100
-    out = [iso.box(0, 0, w, d, thick, t["plate"], z=-thick)]
-    x, cells = 1, []
-    for ch in "NEVANA":
-        rows = FONT5[ch].split()
-        for r, row in enumerate(rows):
-            cells += [(4 - r, x + c) for c, v in enumerate(row) if v == "#"]
-        x += len(rows[0]) + 1.4
-    for z, x in sorted(cells):
-        out.append(f'<g class="d" style="animation-delay:{x * .03 + z * .07:.2f}s">'
-                   + iso.box(x, 2, 1, .65, 1, t["name"], z=z) + "</g>")
-    return svg((w + d) * iso.c + 16, iso.p(w, d, -thick)[1] + 8, "Nevana", DROP, "".join(out))
+def container(name, word, color, x, y, w, h):
+    fill, ink = PAINT[color]
+    ribs = "".join(f"M{x + k:.1f} {y + 7}v{h - 14}" for k in range(9, int(w) - 4, 10))
+    return (f'<rect x="{x}" y="{y}" width="{w}" height="{h}" rx="2" fill="{fill}"/>'
+            f'<path d="{ribs}" stroke="#000" stroke-opacity=".09" stroke-width="3"/>'
+            f'<path d="M{x} {y + 2}h{w}M{x} {y + h - 2}h{w}" stroke="#000" stroke-opacity=".2" stroke-width="4"/>'
+            + label(name, word, x + w / 2, y + h / 2, 21, ink))
 
 
-# --- cloudipam ----------------------------------------------------------
-
-STEPS = [
-    ("Command line", "checkout", "10.20.10.0/24", [
-        "ipamctl allocate subnetwork \\", "  --stage $DEV \\", "  --prefix 24 \\",
-        "  --name checkout \\", "  --type internal"]),
-    ("OpenTofu", "orders", "10.20.11.0/24", [
-        'resource "cloudipam_subnetwork" "o" {', "  stage_id      = var.dev",
-        '  name          = "orders"', '  subnet_type   = "internal"',
-        "  prefix_length = 24", "}"]),
-    ("Crossplane", "search", "10.20.12.0/24", [
-        "kind: Subnetwork", "spec:", "  forProvider:", "    name: search",
-        "    subnetType: internal", "    prefixLength: 24"]),
-]
-
-
-def code(line, x, y, size, t):
-    """Colours strings and the word that carries the size."""
-    out = []
-    for part in re.split(r'("[^"]*"|--prefix 24|prefix_length = 24|prefixLength: 24)', line):
-        if part:
-            fill = t["string"] if part[0] == '"' else t["key"] if "24" in part else t["text"]
-            out.append(text(part, x, y, size, fill, "mono"))
-            x += width(part, size, "mono")
-    return "".join(out)
+def ship(t):
+    out = [  # bridge
+        '<path d="M150 196v-46M138 162h24" stroke="#8d97b5" stroke-width="4"/>',
+        f'<rect x="104" y="238" width="96" height="124" fill="{t["house"]}"/>',
+        f'<rect x="88" y="196" width="124" height="44" rx="4" fill="{t["house"]}"/>',
+        f'<path d="M98 208h104v18H98z" fill="{t["glass"]}"/>',
+        f'<path d="M124 206v22M150 206v22M176 206v22" stroke="{t["house"]}" stroke-width="5"/>',
+        "".join(f'<circle cx="{x}" cy="{y}" r="7" fill="{t["glass"]}"/>' for y in (268, 300, 332) for x in (128, 152, 176)),
+    ]
+    w, h, left, floor = 160, 56, 222, 360
+    for row, line in enumerate(CARGO):
+        for col, (name, word, color) in enumerate(line):
+            out.append(container(name, word, color, left + col * (w + 3), floor - (row + 1) * (h + 2), w, h))
+    out += [
+        f'<path d="M62 340H88V360H872L892 322H972Q940 450 872 520H130Q74 440 62 340z" fill="{t["hull"]}" '
+        f'stroke="{t["edge"]}" stroke-width="2"/>',
+        '<path d="M86 440H925Q905 486 872 520H130Q102 482 86 440z" fill="#d1452f"/>',
+        '<path d="M86 440H925" stroke="#f3e7cf" stroke-width="4"/>',
+    ]
+    size, gap = 66, 10
+    x = 512 - (width("NEVANA", size, "stencil") + 5 * gap) / 2
+    out.append(text("NEVANA", x, 423, size, "#f3e7cf", "stencil", gap))
+    return f'<g class="ship">{"".join(out)}</g>'
 
 
-def cloudipam(t):
-    w, h, total = 960, 400, 15
-    out = [f'<rect x="1" y="1" width="{w - 2}" height="{h - 2}" rx="14" fill="{t["card"]}" '
-           f'stroke="{t["line"]}" stroke-width="1.5"/>',
-           f'<rect x="28" y="84" width="478" height="222" rx="8" fill="{t["code"]}"/>']
-    css = []
-    x = 28
-    for i, (tab, name, cidr, lines) in enumerate(STEPS):
-        a, b = i * 100 / 3, (i + 1) * 100 / 3
-        first, last = i == 0, i == 2
-        # Each step owns a third of the loop.
-        css.append(f"@keyframes s{i}{{" + ("" if first else f"0%,{a:.2f}%{{opacity:0}}")
-                   + f"{a + (0 if first else 1.5):.2f}%,{b - 1.5:.2f}%{{opacity:1}}"
-                   + ("100%{opacity:1}" if last else f"{b:.2f}%,100%{{opacity:0}}") + "}"
-                   f".s{i}{{animation:s{i} {total}s linear infinite;opacity:{int(first)}}}"
-                   f"@keyframes b{i}{{0%,{a + 9:.2f}%{{transform:translateY(-80px);opacity:0}}"
-                   f"{a + 13:.2f}%,97%{{transform:none;opacity:1}}100%{{transform:none;opacity:0}}}}"
-                   f".b{i}{{animation:b{i} {total}s cubic-bezier(.3,.7,.4,1) infinite}}")
-        tw = width(tab, 24)
-        out.append(text(tab, x, 54, 24, t["muted"]))
-        out.append(f'<g class="s{i}">' + text(tab, x, 54, 24, t["text"])
-                   + f'<rect x="{n(x)}" y="65" width="{n(tw)}" height="3" rx="1.5" fill="{t["mid"][0]}"/>'
-                   + "".join(code(s, 48, 121 + k * 32, 19.5, t) for k, s in enumerate(lines))
-                   + text(name, 28, 354, 27, t["text"], "bold")
-                   + text(cidr, 28 + width(name, 27, "bold") + 14, 354, 24, t["key"], "mono") + "</g>")
-        x += tw + 30
-
-    iso = Iso(40.5, 0, 0)
-    iso.ox, iso.oy = 526 + 4.6 * iso.c, 92
-    out.append(iso.box(0, 0, 7.2, 4.6, .55, t["plate"], z=-.55))
-    out.append(text("dev", 14, 17, 17, t["on_side"], "bold", matrix=iso.on_left(0, 4.6)))
-    out.append(text("10.20.8.0/21", -10, 17, 14.5, t["on_side"], "mono", "end", iso.on_right(7.2, 0)))
-    pos = [(.2 + 1.7 * (k % 4), .5 + 1.8 * (k // 4)) for k in range(8)]
-    out += [iso.slot(px, py, 1.7, 1.8, t, .1) for px, py in pos]
-
-    def block(k, span, high, colors, label, ink):
-        px, py = pos[k]
-        return (iso.box(px + .1, py + .1, 1.7 * span - .2, 1.6, high, colors, rim=t["rim"])
-                + text(label, 8, 20, 14.5, ink, "bold", matrix=iso.on_top(px + .1, py + .1, high)))
-    out.append(block(0, 2, .65, t["deep"], "sandbox", "#f5f2eb"))
-    for i, k in enumerate((2, 3, 4)):
-        out.append(f'<g class="b{i}">' + block(k, 1, .45, t["new"], STEPS[i][1], "#18181b") + "</g>")
-    return svg(w, h, "Ask cloudipam for a /24 with the command line, OpenTofu or Crossplane "
-               "and the next free range of the stage is yours.", "".join(css), "".join(out))
+def wave(y, length, high, fill, cls):
+    half = length / 2
+    d = f"M{-length} {y}" + f"q{half / 2} {-high} {half} 0t{half} 0" + f"t{half} 0" * (2 * (W // length + 2))
+    return f'<path class="{cls}" d="{d}V{H + 20}H{-length}z" fill="{fill}"/>'
 
 
-# --- kantinen-swipe -----------------------------------------------------
-
-def dish_pasta():
-    strands = "".join(f'<ellipse cx="{150 + dx}" cy="{118 + dy}" rx="{rx}" ry="{ry}" transform="rotate({a} 150 118)"/>'
-                      for dx, dy, rx, ry, a in [(0, 0, 50, 40, 15), (3, -2, 44, 36, 70), (-4, 3, 47, 30, 120),
-                                                (2, 4, 40, 34, 160), (0, -3, 52, 33, 40), (-2, 0, 36, 26, 95)])
-    return ('<ellipse cx="150" cy="118" rx="51" ry="45" fill="#e3b04b"/>'
-            f'<g fill="none" stroke="#c98f2c" stroke-width="7">{strands}</g>'
-            f'<g fill="none" stroke="#f7d880" stroke-width="4.5">{strands}</g>'
-            '<path d="M124 112q4-24 28-22 30 0 28 26-2 24-30 24-28-2-26-28z" fill="#b83a26"/>'
-            '<g fill="#7f2417"><circle cx="140" cy="108" r="6"/><circle cx="160" cy="104" r="5"/>'
-            '<circle cx="152" cy="126" r="6"/><circle cx="168" cy="120" r="5"/></g>'
-            '<path d="M146 98q12-20 28-8-8 16-28 8z" fill="#3f8f4f"/>')
-
-
-def dish_sprouts():
-    pts = [(118, 100), (150, 88), (182, 102), (124, 134), (158, 122), (186, 136), (150, 152)]
-    return "".join(f'<circle cx="{x}" cy="{y}" r="19" fill="#6f9f45"/>'
-                   f'<path d="M{x - 13} {y + 5}q13-24 26 0M{x} {y - 13}v26" fill="none" stroke="#b9d68b" '
-                   'stroke-width="3" stroke-linecap="round"/>' for x, y in pts)
-
-
-def dish_currywurst():
-    fries = "".join(f'<rect x="{x}" y="{y}" width="10" height="52" rx="3" transform="rotate({r} {x + 5} {y + 26})"/>'
-                    for x, y, r in [(166, 70, 20), (180, 76, -14), (194, 84, 32), (172, 96, 62),
-                                    (186, 104, -40), (176, 118, 12), (196, 108, 8)])
-    wurst = "".join(f'<ellipse cx="{x}" cy="{y}" rx="17" ry="15" fill="#a4512c" stroke="#7c3517" stroke-width="3"/>'
-                    for x, y in [(112, 92), (136, 82), (104, 118), (130, 110), (118, 144), (144, 136)])
-    return (f'<g fill="#f2c14e" stroke="#d39a25" stroke-width="2">{fries}</g>{wurst}'
-            '<path d="M100 98q14-22 40-12 10 14-8 22 20 8 12 28-20 12-32-2 6-14-6-18-12-6-6-18z" '
-            'fill="#cf3a22" opacity=".92"/>'
-            '<g fill="#f2b93b"><circle cx="118" cy="98" r="2.5"/><circle cx="130" cy="92" r="2.5"/>'
-            '<circle cx="126" cy="120" r="2.5"/><circle cx="136" cy="130" r="2.5"/></g>')
-
-
-DISHES = [("Spaghetti Bolognese", "ca. 640 kcal", dish_pasta, "#2f5d50", True),
-          ("Rosenkohl", "ca. 210 kcal", dish_sprouts, "#5b4a73", False),
-          ("Currywurst, Pommes", "ca. 980 kcal", dish_currywurst, "#8a3b2a", True)]
-
-
-def kantinen(t):
-    dark = t is THEMES["dark"]
-    face, ink, edge = ("#24262d", "#f4f5f8", "#3b3e48") if dark else ("#ffffff", "#1b1c22", "#d9dbe3")
-    w, h, total = 400, 440, 9
-    out, css = [], []
-
-    def card(k):
-        name, kcal, dish, bg, like = DISHES[k % 3]
-        word, color = ("LIKE", "#1fae5b") if like else ("NOPE", "#e5484d")
-        sw = width(word, 38, "bold") + 28
-        sx = 18 if like else 282 - sw
-        turn = -10 if like else 10
-        return (f'<rect width="300" height="340" rx="22" fill="{face}" stroke="{edge}" stroke-width="1.5"/>'
-                f'<path d="M1 226V22A21 21 0 0 1 22 1H278A21 21 0 0 1 299 22V226z" fill="{bg}"/>'
-                '<circle cx="150" cy="118" r="94" fill="#fff"/>'
-                '<circle cx="150" cy="118" r="74" fill="#f1efea" stroke="#dcd8cf" stroke-width="2"/>'
-                f'<g transform="translate(-34 -26) scale(1.23)">{dish()}</g>'
-                + text(name, 20, 268, 28, ink, "bold")
-                + '<rect x="20" y="286" width="122" height="34" rx="17" fill="#fdecd0"/>'
-                + text(kcal, 81, 310, 20, "#8a4b00", "sans", "middle")
-                + f'<g class="t{k}"><g transform="translate({n(sx)} 24) rotate({turn} {n(sw / 2)} 26)">'
-                f'<rect width="{n(sw)}" height="52" rx="9" fill="{face}" stroke="{color}" stroke-width="5"/>'
-                + text(word, sw / 2, 40, 38, color, "bold", "middle") + "</g></g>")
-
-    # Five cards: when three are gone, the last two look like the first two again.
-    depth = ["transform:none;opacity:1", "transform:translateY(15px) scale(.94);opacity:1",
-             "transform:translateY(28px) scale(.88);opacity:0"]
-    for k in reversed(range(5)):
-        frames, step = [], 100 / 3
-        for i in range(3):
-            here, after = min(max(k - i, 0), 2), min(max(k - i - 1, 0), 2)
-            if k < i:
-                continue
-            frames.append(f"{i * step:.1f}%,{i * step + 20:.1f}%{{{depth[here]}}}")
-            if k == i:
-                far = "translateX(420px) rotate(24deg)" if DISHES[k][4] else "translateX(-420px) rotate(-24deg)"
-                nudge = "translateX(26px) rotate(3deg)" if DISHES[k][4] else "translateX(-26px) rotate(-3deg)"
-                frames.append(f"{i * step + 25:.1f}%{{transform:{nudge};opacity:1}}")
-                frames.append(f"{i * step + 31:.1f}%,100%{{transform:{far};opacity:0}}")
-            else:
-                frames.append(f"{i * step + 32:.1f}%{{{depth[after]}}}")
-        if k > 2:
-            frames.append(f"100%{{{depth[k - 3]}}}")
-        css.append(f"@keyframes c{k}{{{''.join(frames)}}}"
-                   f".c{k}{{animation:c{k} {total}s ease-in-out infinite;transform-origin:150px 320px;"
-                   f"{depth[min(k, 2)]}}}")
-        if k < 3:
-            css.append(f"@keyframes t{k}{{0%,{k * step + 19:.1f}%{{opacity:0}}"
-                       f"{k * step + 23:.1f}%,100%{{opacity:1}}}}"
-                       f".t{k}{{animation:t{k} {total}s linear infinite;opacity:{int(k == 0)}}}")
-        else:
-            css.append(f".t{k}{{opacity:0}}")
-        out.append(f'<g transform="translate(50 30)"><g class="c{k}">{card(k)}</g></g>')
-    return svg(w, h, "A stack of canteen dishes. Spaghetti and currywurst get a like, "
-               "the sprouts get a nope.", "".join(css), "".join(out))
-
-
-def write(name, draw):
-    for theme, t in THEMES.items():
-        path = ROOT / "assets" / f"{name}-{theme}.svg"
-        path.write_text(draw(t), "utf-8")
-        print(path.relative_to(ROOT), f"{path.stat().st_size // 1024} KB")
+def scene(t):
+    out = [f'<rect width="{W}" height="{H}" fill="{t["sky"]}"/>',
+           f'<circle cx="924" cy="{t["disc_y"]}" r="34" fill="{t["disc"]}"/>']
+    if t["stars"]:
+        out.append('<g fill="#fff" opacity=".6">' + "".join(
+            f'<circle cx="{x}" cy="{y}" r="{r}"/>' for x, y, r in [
+                (48, 52, 2), (96, 128, 1.5), (182, 28, 1.5), (386, 34, 2), (404, 140, 1.5), (640, 30, 1.5),
+                (662, 146, 2), (858, 40, 1.5), (950, 168, 2), (900, 214, 1.5), (36, 226, 1.5), (966, 262, 1.5)]) + "</g>")
+    out += [cloud(i, *c, t) for i, c in enumerate(CLOUDS)]
+    out += [wave(446, 200, 26, t["back"], "w1"), ship(t),
+            wave(474, 250, 26, t["mid"], "w2"), wave(510, 200, 22, t["front"], "w3")]
+    names = [c[1] for c in CLOUDS] + [c[1] for row in CARGO for c in row]
+    title = "The container ship Nevana. On board and in the clouds: " + ", ".join(names)
+    css = ("@keyframes l{to{transform:translateX(200px)}}@keyframes m{to{transform:translateX(250px)}}"
+           "@keyframes b{50%{transform:translateY(5px) rotate(.35deg)}}@keyframes c{50%{transform:translateX(12px)}}"
+           ".w1{animation:l 16s linear infinite}.w2{animation:m 12s linear infinite}.w3{animation:l 7s linear infinite}"
+           ".ship{animation:b 7s ease-in-out infinite;transform-origin:500px 460px}"
+           ".cloud{animation:c 14s ease-in-out infinite}"
+           "@media(prefers-reduced-motion:reduce){*{animation:none!important}}")
+    return (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {W} {H}" role="img" aria-label="{title}">'
+            f'<title>{title}</title><style>{css}</style><clipPath id="f"><rect width="{W}" height="{H}" rx="16"/></clipPath>'
+            f'<g clip-path="url(#f)">{"".join(out)}</g></svg>\n')
 
 
 if __name__ == "__main__":
-    write("hero", hero)
-    write("cloudipam", cloudipam)
-    write("kantinen", kantinen)
+    for theme, colors in THEMES.items():
+        (ROOT / f"assets/ship-{theme}.svg").write_text(scene(colors), "utf-8")
