@@ -52,24 +52,22 @@ Today's canteen menu as a stack of cards. Swipe right for yes, left for sprouts.
 
 <br clear="both">
 
-## My year in blocks
+## My last weeks in blocks
 
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="assets/year-dark.svg">
-    <img src="assets/year-light.svg" width="900" alt="My GitHub contributions of the last year as an isometric landscape, one block per day.">
+    <source media="(prefers-color-scheme: dark)" srcset="assets/weeks-dark.svg">
+    <img src="assets/weeks-light.svg" width="900" alt="My GitHub contributions of the last twelve weeks on an isometric map, one block per day.">
   </picture>
 </p>
 
 ## What I work with
 
-| | |
-| --- | --- |
-| **Clouds** | Google Cloud, Microsoft Azure, Cloudflare |
-| **Platform** | Kubernetes, Docker, Helm, Crossplane |
-| **As code** | OpenTofu, Terraform, Ansible, GitHub Actions |
-| **Languages** | Go, Python, JavaScript, SQL, shell |
+- **Clouds:** Google Cloud, Microsoft Azure, Cloudflare
+- **Platform:** Kubernetes, Docker, Helm, Crossplane
+- **As code:** OpenTofu, Terraform, Ansible, GitHub Actions
+- **Languages:** Go, Python, JavaScript, SQL, shell
 
 <p align="center">
-  <sub>Every picture here is drawn by <a href="scripts/render.py">one Python script</a>, and the year is redrawn every night.</sub>
+  <sub>Every picture here is drawn by <a href="scripts/render.py">one Python script</a>, and the last weeks are redrawn every night.</sub>
 </p>

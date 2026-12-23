@@ -1,4 +1,4 @@
-name: Redraw the year
+name: Redraw the pictures
 
 on:
   schedule:
@@ -6,13 +6,13 @@ on:
   workflow_dispatch:
   push:
     branches: [main, claude/determined-babbage-7dorym]
-    paths: [scripts/**, .github/workflows/year.yml]
+    paths: [scripts/**, .github/workflows/pictures.yml]
 
 permissions:
   contents: write
 
 concurrency:
-  group: year
+  group: pictures
 
 jobs:
   draw:
@@ -21,7 +21,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - name: Draw
-        run: python3 scripts/render.py && python3 scripts/render.py year
+        run: python3 scripts/render.py && python3 scripts/render.py weeks
         env:
           GITHUB_TOKEN: ${{ github.token }}
           PROFILE_LOGIN: ${{ github.repository_owner }}
@@ -31,5 +31,5 @@ jobs:
           git diff --cached --quiet && exit 0
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git commit -m "chore: redraw the year"
+          git commit -m "chore: redraw the last weeks"
           git push

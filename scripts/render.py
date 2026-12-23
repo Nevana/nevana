@@ -2,7 +2,7 @@
 """Draws every picture of the profile README as SVG. Standard library only.
 
   render.py            the static pictures: hero, cloudipam, kantinen
-  render.py year       the contribution year, from the GitHub API (needs GITHUB_TOKEN)
+  render.py weeks      the last twelve weeks, from the GitHub API (needs GITHUB_TOKEN)
 
 Text is drawn as outlines from fonts/glyphs.json, because GitHub shows the
 pictures as <img>, where web fonts do not load.
@@ -357,10 +357,12 @@ def kantinen(t):
                "the sprouts get a nope.", "".join(css), "".join(out))
 
 
-# --- the year -----------------------------------------------------------
+# --- the last weeks -----------------------------------------------------
+
+WEEKS = 12
 
 QUERY = """query($login:String!){user(login:$login){contributionsCollection{contributionCalendar{
-totalContributions weeks{contributionDays{date weekday contributionCount}}}}}}"""
+weeks{contributionDays{date weekday contributionCount}}}}}}"""
 
 
 def fetch_calendar():
@@ -372,7 +374,7 @@ def fetch_calendar():
         data = json.load(res)
     if data.get("errors") or not (data.get("data") or {}).get("user"):
         sys.exit(f"GitHub API: {data.get('errors') or 'user not found'}")
-    return data["data"]["user"]["contributionsCollection"]["contributionCalendar"]
+    return data["data"]["user"]["contributionsCollection"]["contributionCalendar"]["weeks"]
 
 
 def longest_streak(days):
@@ -383,53 +385,51 @@ def longest_streak(days):
     return best
 
 
-def year(t, cal):
-    weeks = cal["weeks"]
+def recent(t, weeks):
+    weeks = weeks[-WEEKS:]
     days = [day for week in weeks for day in week["contributionDays"]]
+    total = sum(day["contributionCount"] for day in days)
     peak = max(days, key=lambda day: day["contributionCount"])
     most = max(peak["contributionCount"], 1)
-    cols, thick, tall = len(weeks), 1.5, 5.5
-    w, d = cols + 1, 8
-    iso = Iso(17.4, 0, 0)
-    iso.ox, iso.oy = d * iso.c + 8, tall * iso.u + 12
+    thick, tall, w, d = .8, 3.4, WEEKS + 1, 8
+    iso = Iso(38, 0, 0)
+    iso.ox, iso.oy = d * iso.c + 150, tall * iso.u + 4
     out = [iso.box(0, 0, w, d, thick, t["plate"], z=-thick)]
     last = None
     for i, week in enumerate(weeks):
         first = dt.date.fromisoformat(week["contributionDays"][0]["date"])
-        if first.month != last and first.day <= 7 and i < cols - 2:
-            out.append(text(first.strftime("%b"), 0, 19, 17, t["on_side"], matrix=iso.on_left(i + .5, d)))
+        if first.month != last and (first.day <= 7 or i == 0):
+            out.append(text(first.strftime("%b"), 0, 22, 21, t["on_side"], "bold", matrix=iso.on_left(i + .5, d)))
         last = first.month
     bars = []
     for i, week in enumerate(weeks):
         for day in week["contributionDays"]:
             x, y, count = i + .5, day["weekday"] + .5, day["contributionCount"]
             if not count:
-                a = .12
-                out.append(iso.poly([(x + a, y + a), (x + 1 - a, y + a), (x + 1 - a, y + 1 - a),
-                                     (x + a, y + 1 - a)], t["slot"]))
+                out.append(iso.slot(x, y, 1, 1, t, .1))
                 continue
             share = math.log1p(count) / math.log1p(most)  # one huge day must not flatten the rest
             colors = t["new"] if day is peak else t["mid"] if share > .5 else t["deep"]
-            bars.append((x + y, x, f'<g class="d" style="animation-delay:{i * .03:.2f}s">'
-                         + iso.box(x + .08, y + .08, .84, .84, .3 + share * (tall - .3), colors) + "</g>"))
+            bars.append((x + y, x, f'<g class="d" style="animation-delay:{i * .08 + y * .04:.2f}s">'
+                         + iso.box(x + .1, y + .1, .8, .8, .25 + share * (tall - .25), colors, rim=t["rim"])
+                         + "</g>"))
     out += [b[2] for b in sorted(bars, key=lambda b: b[:2])]
-    width_ = (w + d) * iso.c + 16
-    height = iso.p(w, d, -thick)[1] + 8
-    # The two empty corners hold the numbers.
-    right = width_ - 12
-    out.append(text(f"{cal['totalContributions']:,}", right, 66, 76, t["text"], "bold", "end"))
-    out.append(text("contributions in the last year", right, 98, 25, t["muted"], "sans", "end"))
+    full, height = 960, iso.p(w, d, -thick)[1] + 8
+    # The empty corners hold the numbers.
+    right = full - 8
+    out.append(text(f"{total:,}", right, 66, 76, t["text"], "bold", "end"))
+    out.append(text(f"contributions in {WEEKS} weeks", right, 100, 26, t["muted"], "sans", "end"))
     streak, on = longest_streak(days), dt.date.fromisoformat(peak["date"])
     rows = [(f"{streak} day{'s' * (streak != 1)}", "longest streak")]
     if peak["contributionCount"]:
         rows.append((f"{peak['contributionCount']:,} on {on:%b} {on.day}", "busiest day"))
-    y = height - 96
+    y = height - 34 - 78 * (len(rows) - 1)
     for value, label in rows:
-        out.append(text(value, 12, y, 34, t["text"], "bold"))
-        out.append(text(label, 12 + width(value, 34, "bold") + 12, y, 25, t["muted"]))
-        y += 46
-    return svg(width_, height, f"{cal['totalContributions']:,} contributions in the last year, "
-               "one block per day.", DROP, "".join(out))
+        out.append(text(value, 8, y, 36, t["text"], "bold"))
+        out.append(text(label, 8, y + 28, 24, t["muted"]))
+        y += 78
+    return svg(full, height, f"{total:,} contributions in the last {WEEKS} weeks, one block per day.",
+               DROP, "".join(out))
 
 
 def write(name, draw):
@@ -440,9 +440,9 @@ def write(name, draw):
 
 
 if __name__ == "__main__":
-    if sys.argv[1:] == ["year"]:
+    if sys.argv[1:] == ["weeks"]:
         calendar = fetch_calendar()
-        write("year", lambda t: year(t, calendar))
+        write("weeks", lambda t: recent(t, calendar))
     elif not sys.argv[1:]:
         write("hero", hero)
         write("cloudipam", cloudipam)
