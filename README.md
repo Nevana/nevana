@@ -1,25 +1,12 @@
-<h1 align="center">Hi there 👋</h1>
-
 <p align="center">
-  <a href="https://linkedin.com/in/tim-harpe" target="blank">
-    <img src="https://img.shields.io/badge/-Tim%20Harpe-blue?style=for-the-badge&logo=Linkedin&logoColor=white&labelColor=blue&" />
-  </a>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/ship-dark.svg">
+    <img src="assets/ship-light.svg" width="100%" alt="The container ship Nevana. In the clouds: Google Cloud, Azure and Cloudflare. On board: Kubernetes, Docker, Terraform, Helm, OpenTofu, Argo CD, GitLab CI/CD, Prometheus, Go, Python and Bash.">
+  </picture>
 </p>
 
-
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Nevana/nevana/output/github-contribution-grid-snake-dark.svg">
-  <source media="(prefers-color-scheme: light)" srcset="https://raw.githubusercontent.com/Nevana/nevana/output/github-contribution-grid-snake.svg">
-  <img alt="github contribution grid snake animation" src="https://raw.githubusercontent.com/Nevana/nevana/output/github-contribution-grid-snake.svg">
-</picture>
+<p align="center">Cloud infrastructure, Kubernetes and infrastructure as code.</p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/Google_Cloud-yellow?style=for-the-badge&logo=google-cloud&logoColor=white" />
-  <img src="https://img.shields.io/badge/Microsoft_Azure-blue?style=for-the-badge&logo=google-cloud&logoColor=white" />
-  <br>
-  <img src="https://img.shields.io/badge/Shell_Script-121011?style=for-the-badge&logo=gnu-bash&logoColor=white" />
-  <img src="https://img.shields.io/badge/Terraform-7B42BC?style=for-the-badge&amp;logo=terraform&amp;logoColor=white" />
-  <img src="https://img.shields.io/badge/Ansible-EE0000?style=for-the-badge&amp;logo=ansible&amp;logoColor=white" />
-  <img src="https://img.shields.io/badge/Docker-2CA5E0?style=for-the-badge&logo=docker&logoColor=white" />
-  <img src="https://img.shields.io/badge/Kubernetes-326CE5?style=for-the-badge&amp;logo=kubernetes&amp;logoColor=white" />
+  Also here: <a href="https://github.com/Nevana/cloudipam">cloudipam</a> · <a href="https://github.com/Nevana/kantinen-swipe">Kantinen-Swipe</a>
 </p>
