@@ -1,7 +1,7 @@
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="assets/ship-dark.svg">
-    <img src="assets/ship-light.svg" width="100%" alt="The container ship Nevana. In the clouds: Google Cloud, Azure and Cloudflare. On board: Kubernetes, Docker, Terraform, Helm, OpenTofu, Ansible, GitHub Actions, PostgreSQL, Go, Python and Bash.">
+    <img src="assets/ship-light.svg" width="100%" alt="The container ship Nevana. In the clouds: Google Cloud, Azure and Cloudflare. On board: Kubernetes, Docker, Terraform, Helm, OpenTofu, Argo CD, GitLab CI/CD, Prometheus, Go, Python and Bash.">
   </picture>
 </p>
 

@@ -19,8 +19,8 @@ CLOUDS = [("googlecloud", "Google Cloud", 250, 92), ("microsoftazure", "Azure", 
 CARGO = [
     [("kubernetes", "Kubernetes", "blue"), ("docker", "Docker", "cream"),
      ("terraform", "Terraform", "red"), ("helm", "Helm", "yellow")],
-    [("opentofu", "OpenTofu", "yellow"), ("ansible", "Ansible", "red"),
-     ("githubactions", "Actions", "blue"), ("postgresql", "PostgreSQL", "cream")],
+    [("opentofu", "OpenTofu", "yellow"), ("argo", "Argo CD", "red"),
+     ("gitlab", "GitLab CI/CD", "blue"), ("prometheus", "Prometheus", "cream")],
     [("go", "Go", "cream"), ("python", "Python", "blue"), ("gnubash", "Bash", "yellow")],
 ]
 PAINT = {"blue": ("#2f6fb0", "#ffffff"), "cream": ("#f3e7cf", "#1d2540"),
@@ -76,7 +76,7 @@ def container(name, word, color, x, y, w, h):
     return (f'<rect x="{x}" y="{y}" width="{w}" height="{h}" rx="2" fill="{fill}"/>'
             f'<path d="{ribs}" stroke="#000" stroke-opacity=".09" stroke-width="3"/>'
             f'<path d="M{x} {y + 2}h{w}M{x} {y + h - 2}h{w}" stroke="#000" stroke-opacity=".2" stroke-width="4"/>'
-            + label(name, word, x + w / 2, y + h / 2, 21, ink))
+            + label(name, word, x + w / 2, y + h / 2, 21 if width(word, 21) < 106 else 19, ink))
 
 
 def ship(t):
