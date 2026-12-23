@@ -1,24 +1,16 @@
 #!/usr/bin/env python3
-"""Draws every picture of the profile README as SVG. Standard library only.
-
-  render.py            the static pictures: hero, cloudipam, kantinen
-  render.py weeks      the last twelve weeks, from the GitHub API (needs GITHUB_TOKEN)
+"""Draws the pictures of the profile README as SVG. Standard library only.
 
 Text is drawn as outlines from fonts/glyphs.json, because GitHub shows the
 pictures as <img>, where web fonts do not load.
 """
-import datetime as dt
 import json
 import math
-import os
 import re
-import sys
-import urllib.request
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 GLYPHS = json.loads((ROOT / "scripts/fonts/glyphs.json").read_text("utf-8"))
-LOGIN = os.environ.get("PROFILE_LOGIN", "Nevana")
 
 THEMES = {
     "dark": dict(
@@ -27,7 +19,7 @@ THEMES = {
         slot="#26231f", dash="#6b6355",
         deep=("#2d6a4f", "#23533e", "#1a3d2e"), mid=("#40916c", "#327254", "#24533d"),
         name=("#b7f0d0", "#52b788", "#1f4a38"),
-        new=("#a5ecc4", "#80b898", "#608972"), rim="#74c69d", tip="#f5f2eb", on_tip="#18181b",
+        new=("#a5ecc4", "#80b898", "#608972"), rim="#74c69d",
         code="#26231f", key="#74c69d", string="#e9c46a"),
     "light": dict(
         text="#18181b", muted="#6a6459", card="#faf9f6", line="#ddd6c9",
@@ -35,7 +27,7 @@ THEMES = {
         slot="#e4ded3", dash="#aaa08e",
         deep=("#2d6a4f", "#23533e", "#1a3d2e"), mid=("#40916c", "#327254", "#24533d"),
         name=("#74c69d", "#2d6a4f", "#163528"),
-        new=("#8fdcb1", "#6fb28e", "#528a6c"), rim="#8fdcb1", tip="#18181b", on_tip="#f5f2eb",
+        new=("#8fdcb1", "#6fb28e", "#528a6c"), rim="#8fdcb1",
         code="#efebe3", key="#1b6b48", string="#8a5a00"),
 }
 
@@ -130,61 +122,29 @@ DROP = ("@keyframes drop{0%{transform:translateY(-90px);opacity:0}55%{opacity:1}
         ".d{animation:drop .6s cubic-bezier(.3,.7,.4,1) backwards}")
 
 
-def tooltip(x, y, head, sub, t, stem):
-    """A label whose stem ends at x, y."""
-    w = max(width(head, 26, "bold"), width(sub, 20, "mono")) + 36
-    top = y - stem - 74
-    return (f'<rect x="{n(x - w / 2)}" y="{n(top)}" width="{n(w)}" height="74" rx="8" fill="{t["tip"]}"/>'
-            f'<path d="M{n(x)} {n(top + 70)}V{n(y)}" stroke="{t["tip"]}" stroke-width="3"/>'
-            f'<circle cx="{n(x)}" cy="{n(y)}" r="5" fill="{t["tip"]}"/>'
-            + text(head, x, top + 31, 26, t["on_tip"], "bold", "middle")
-            + text(sub, x, top + 59, 20, t["on_tip"], "mono", "middle"))
-
-
 # --- hero ---------------------------------------------------------------
 
 FONT5 = {
-    "T": "##### ..#.. ..#.. ..#.. ..#..", "I": "### .#. .#. .#. ###",
-    "M": "#...# ##.## #.#.# #...# #...#", "H": "#...# #...# ##### #...# #...#",
-    "A": ".###. #...# ##### #...# #...#", "R": "####. #...# ####. #...# #...#",
-    "P": "####. #...# ####. #.... #....", "E": "##### #.... ####. #.... #####",
+    "N": "#...# ##..# #.#.# #..## #...#", "E": "##### #.... ####. #.... #####",
+    "V": "#...# #...# #...# .#.#. ..#..", "A": ".###. #...# ##### #...# #...#",
 }
 
 
 def hero(t):
-    w, d, thick = 32.6, 10.5, 1.5
-    iso = Iso(25.2, 0, 0)
+    w, d, thick = 39, 4.6, 1
+    iso = Iso(24, 0, 0)
     iso.ox, iso.oy = d * iso.c + 8, 100
     out = [iso.box(0, 0, w, d, thick, t["plate"], z=-thick)]
-    out.append(text("Nevana", 26, 28, 26, t["on_side"], "bold", matrix=iso.on_left(0, d)))
-    out.append(text("10.0.0.0/20", -20, 27, 22, t["on_side"], "mono", "end", iso.on_right(w, 0)))
-    # Free ranges fill the space next to the first name.
-    you = (22, .8)
-    out += [iso.slot(19 + 3 * i, .8 + 2.6 * j, 3, 2.6, t) for j in range(3) for i in range(4)]
-
-    def word(letters, y, start):
-        x, cells = 1, []
-        for ch in letters:
-            rows = FONT5[ch].split()
-            for r, row in enumerate(rows):
-                cells += [(4 - r, x + c) for c, v in enumerate(row) if v == "#"]
-            x += len(rows[0]) + 1.4
-        return "".join(
-            f'<g class="d" style="animation-delay:{start + x * .04 + z * .09:.2f}s">'
-            + iso.box(x, y, 1, .65, 1, t["name"], z=z) + "</g>" for z, x in sorted(cells))
-
-    out.append(word("TIM", 2.2, 0))
-    x, y = you
-    px, py = iso.p(x + 1.5, y + 1.3, .8)
-    out.append('<g class="d" style="animation-delay:2.5s"><g class="you">'
-               + iso.box(x + .12, y + .12, 2.76, 2.36, .8, t["new"], rim="#ffffff")
-               + tooltip(px, py, "you are here", "10.0.10.0/24", t, 44) + "</g></g>")
-    out.append(word("HARPE", 8.8, .5))
-    css = DROP + ("@keyframes hover{50%{transform:translateY(-7px)}}"
-                  ".you{animation:hover 3.6s ease-in-out 3.4s infinite}")
-    return svg((w + d) * iso.c + 16, iso.p(w, d, -thick)[1] + 8,
-               "Tim Harpe, built from blocks on an address map. One free range is yours.",
-               css, "".join(out))
+    x, cells = 1, []
+    for ch in "NEVANA":
+        rows = FONT5[ch].split()
+        for r, row in enumerate(rows):
+            cells += [(4 - r, x + c) for c, v in enumerate(row) if v == "#"]
+        x += len(rows[0]) + 1.4
+    for z, x in sorted(cells):
+        out.append(f'<g class="d" style="animation-delay:{x * .03 + z * .07:.2f}s">'
+                   + iso.box(x, 2, 1, .65, 1, t["name"], z=z) + "</g>")
+    return svg((w + d) * iso.c + 16, iso.p(w, d, -thick)[1] + 8, "Nevana", DROP, "".join(out))
 
 
 # --- cloudipam ----------------------------------------------------------
@@ -357,81 +317,6 @@ def kantinen(t):
                "the sprouts get a nope.", "".join(css), "".join(out))
 
 
-# --- the last weeks -----------------------------------------------------
-
-WEEKS = 12
-
-QUERY = """query($login:String!){user(login:$login){contributionsCollection{contributionCalendar{
-weeks{contributionDays{date weekday contributionCount}}}}}}"""
-
-
-def fetch_calendar():
-    req = urllib.request.Request(
-        "https://api.github.com/graphql",
-        json.dumps({"query": QUERY, "variables": {"login": LOGIN}}).encode(),
-        {"Authorization": f"Bearer {os.environ['GITHUB_TOKEN']}", "Content-Type": "application/json"})
-    with urllib.request.urlopen(req, timeout=30) as res:
-        data = json.load(res)
-    if data.get("errors") or not (data.get("data") or {}).get("user"):
-        sys.exit(f"GitHub API: {data.get('errors') or 'user not found'}")
-    return data["data"]["user"]["contributionsCollection"]["contributionCalendar"]["weeks"]
-
-
-def longest_streak(days):
-    best = run = 0
-    for day in days:
-        run = run + 1 if day["contributionCount"] else 0
-        best = max(best, run)
-    return best
-
-
-def recent(t, weeks):
-    weeks = weeks[-WEEKS:]
-    days = [day for week in weeks for day in week["contributionDays"]]
-    total = sum(day["contributionCount"] for day in days)
-    peak = max(days, key=lambda day: day["contributionCount"])
-    most = max(peak["contributionCount"], 1)
-    thick, tall, w, d = .8, 3.4, WEEKS + 1, 8
-    iso = Iso(38, 0, 0)
-    iso.ox, iso.oy = d * iso.c + 150, tall * iso.u + 4
-    out = [iso.box(0, 0, w, d, thick, t["plate"], z=-thick)]
-    last = None
-    for i, week in enumerate(weeks):
-        first = dt.date.fromisoformat(week["contributionDays"][0]["date"])
-        if first.month != last and (first.day <= 7 or i == 0):
-            out.append(text(first.strftime("%b"), 0, 22, 21, t["on_side"], "bold", matrix=iso.on_left(i + .5, d)))
-        last = first.month
-    bars = []
-    for i, week in enumerate(weeks):
-        for day in week["contributionDays"]:
-            x, y, count = i + .5, day["weekday"] + .5, day["contributionCount"]
-            if not count:
-                out.append(iso.slot(x, y, 1, 1, t, .1))
-                continue
-            share = math.log1p(count) / math.log1p(most)  # one huge day must not flatten the rest
-            colors = t["new"] if day is peak else t["mid"] if share > .5 else t["deep"]
-            bars.append((x + y, x, f'<g class="d" style="animation-delay:{i * .08 + y * .04:.2f}s">'
-                         + iso.box(x + .1, y + .1, .8, .8, .25 + share * (tall - .25), colors, rim=t["rim"])
-                         + "</g>"))
-    out += [b[2] for b in sorted(bars, key=lambda b: b[:2])]
-    full, height = 960, iso.p(w, d, -thick)[1] + 8
-    # The empty corners hold the numbers.
-    right = full - 8
-    out.append(text(f"{total:,}", right, 66, 76, t["text"], "bold", "end"))
-    out.append(text(f"contributions in {WEEKS} weeks", right, 100, 26, t["muted"], "sans", "end"))
-    streak, on = longest_streak(days), dt.date.fromisoformat(peak["date"])
-    rows = [(f"{streak} day{'s' * (streak != 1)}", "longest streak")]
-    if peak["contributionCount"]:
-        rows.append((f"{peak['contributionCount']:,} on {on:%b} {on.day}", "busiest day"))
-    y = height - 34 - 78 * (len(rows) - 1)
-    for value, label in rows:
-        out.append(text(value, 8, y, 36, t["text"], "bold"))
-        out.append(text(label, 8, y + 28, 24, t["muted"]))
-        y += 78
-    return svg(full, height, f"{total:,} contributions in the last {WEEKS} weeks, one block per day.",
-               DROP, "".join(out))
-
-
 def write(name, draw):
     for theme, t in THEMES.items():
         path = ROOT / "assets" / f"{name}-{theme}.svg"
@@ -440,12 +325,6 @@ def write(name, draw):
 
 
 if __name__ == "__main__":
-    if sys.argv[1:] == ["weeks"]:
-        calendar = fetch_calendar()
-        write("weeks", lambda t: recent(t, calendar))
-    elif not sys.argv[1:]:
-        write("hero", hero)
-        write("cloudipam", cloudipam)
-        write("kantinen", kantinen)
-    else:
-        sys.exit(__doc__)
+    write("hero", hero)
+    write("cloudipam", cloudipam)
+    write("kantinen", kantinen)
